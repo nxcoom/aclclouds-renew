@@ -129,6 +129,9 @@ async function tg(text, { photo = null } = {}) {
   }
 }
 
+// TG 消息里账号之间的分隔线
+const ACCOUNT_DIVIDER = '————————————————————————————';
+
 function formatTgMessage({ failed, results = [], errorMsg = '' }) {
   const beijingTime = new Date().toLocaleString('zh-CN', {
     timeZone: 'Asia/Shanghai',
@@ -171,7 +174,11 @@ function formatTgMessage({ failed, results = [], errorMsg = '' }) {
     lines.push(`• 异常原因: ${errorMsg}`);
   }
 
+  // 账号之间用分隔线隔开; 一个账号下有多台服务时连在一起
+  let prevAccount = null;
   for (const r of results) {
+    if (prevAccount !== null && r.account !== prevAccount) lines.push(ACCOUNT_DIVIDER);
+    prevAccount = r.account ?? prevAccount;
     const icon = r.ok ? (r.skip ? '⏳' : '✅') : '❌';
     lines.push(`• ${icon} ${r.text}`);
   }
@@ -443,17 +450,25 @@ async function discover(page) {
   if (r.status === 200 && Array.isArray(r.data?.data)) {
     for (const item of r.data.data) {
       if (item.object === 'server' && item.attributes) {
-        const id = item.attributes.identifier;
-        if (id && !seen.has(id)) {
-          seen.add(id);
-          servers.push({
-            id,
-            uuid: item.attributes.uuid,
-            name: item.attributes.name || id,
-            expiresAt: item.attributes.expires_at || null,
-            canRenew: !!item.attributes.can_renew,
-          });
+        const a = item.attributes;
+        const id = a.identifier;
+        if (!id || seen.has(id)) continue;
+        // 同一台服务器: 订阅接口用完整 uuid, 这里用 8 位短 id (uuid 前 8 位)。
+        // 不重复收录, 只把短 id 记到已有条目上 (控制台地址用它)。
+        const dup = servers.find((s) => s.id === a.uuid || s.id.startsWith(id));
+        if (dup) {
+          dup.shortId = id;
+          continue;
         }
+        seen.add(id);
+        if (a.uuid) seen.add(a.uuid);
+        servers.push({
+          id,
+          uuid: a.uuid,
+          name: a.name || id,
+          expiresAt: a.expires_at || null,
+          canRenew: !!a.can_renew,
+        });
       }
     }
   }
@@ -572,10 +587,9 @@ async function tryRenew(page, server, allowWait = true) {
   if (DRY_RUN) return { id, ok: true, skip: true, text: `[DRY_RUN] ${name} (${id}) 跳过实际提交` };
 
   // 1. UI 自动化续期 (优先访问服务器控制台 /server/:id)
+  // 旧版 Pterodactyl 服务器的控制台用 8 位短 id, 订阅接口给的 uuid 未必打得开, 所以两种地址依次找按钮
+  const consoleIds = [...new Set([id, server.shortId].filter(Boolean))];
   try {
-    await page.goto(`${BASE}/server/${id}`, { waitUntil: 'domcontentloaded', timeout: 15000 }).catch(() => {});
-    await page.waitForTimeout(2000);
-
     const btnPatterns = [
       'button:has-text("Renouveler maintenant"):visible',
       'button:has-text("Renew now"):visible',
@@ -587,19 +601,27 @@ async function tryRenew(page, server, allowWait = true) {
 
     let targetBtn = null;
     let matchedPat = '';
-    for (const pat of btnPatterns) {
-      const loc = page.locator(pat).first();
-      if ((await loc.count()) > 0 && (await loc.isVisible().catch(() => false))) {
-        targetBtn = loc;
-        matchedPat = pat;
-        break;
+    let consoleId = id;
+    for (const sid of consoleIds) {
+      await page.goto(`${BASE}/server/${sid}`, { waitUntil: 'domcontentloaded', timeout: 15000 }).catch(() => {});
+      await page.waitForTimeout(2000);
+
+      for (const pat of btnPatterns) {
+        const loc = page.locator(pat).first();
+        if ((await loc.count()) > 0 && (await loc.isVisible().catch(() => false))) {
+          targetBtn = loc;
+          matchedPat = pat;
+          consoleId = sid;
+          break;
+        }
       }
+      if (targetBtn) break;
     }
 
     if (targetBtn) {
       const beforeExpiry = server.expiresAt || (await getServiceExpiry(page, id));
       const beforeMs = beforeExpiry ? new Date(beforeExpiry).getTime() : NaN;
-      log(`找到 /server/${id} UI 续期按钮 [${matchedPat}], 执行点击... (当前到期: ${beforeExpiry || '未知'})`);
+      log(`找到 /server/${consoleId} UI 续期按钮 [${matchedPat}], 执行点击... (当前到期: ${beforeExpiry || '未知'})`);
       let clicked = false;
       try {
         await targetBtn.scrollIntoViewIfNeeded({ timeout: 3000 }).catch(() => {});
@@ -651,7 +673,7 @@ async function tryRenew(page, server, allowWait = true) {
         log(`UI 点击后到期时间未见后移 (当前: ${observedExpiry || '未知'}), 转入 API 续期兜底`);
       }
     } else {
-      log(`未在 /server/${id} 找到可见续期按钮，直接进入 API 续期逻辑`);
+      log(`未在 ${consoleIds.map((sid) => `/server/${sid}`).join('、')} 找到可见续期按钮，直接进入 API 续期逻辑`);
     }
   } catch (uiErr) {
     log(`UI 续期交互异常: ${uiErr.message}，自动转入 API 续期`);
@@ -774,18 +796,18 @@ async function main() {
 
       if (!servers.length) {
         failed = true;
-        results.push({ ok: false, skip: false, text: `${label}: 账号下未发现任何服务` });
+        results.push({ account: label, ok: false, skip: false, text: `${label}: 账号下未发现任何服务` });
         continue;
       }
 
       for (const server of servers) {
         const res = await tryRenew(page, server);
-        results.push({ ...res, text: `${label} ${res.text}` });
+        results.push({ ...res, account: label, text: `${label} ${res.text}` });
         if (!res.ok) failed = true;
       }
     } catch (e) {
       failed = true;
-      results.push({ ok: false, skip: false, text: `${label}: 执行失败 - ${e.message}` });
+      results.push({ account: label, ok: false, skip: false, text: `${label}: 执行失败 - ${e.message}` });
       log(`${label} 执行失败: ${e.message}`);
       try { await shot(page, `99-error-${i + 1}.png`); } catch {}
     } finally {
