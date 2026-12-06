@@ -130,10 +130,10 @@ async function tg(text, { photo = null } = {}) {
 }
 
 // TG 消息的分隔线: 标题上下用粗线, 账号之间用细线。
-// 两种线是同一套制表符且字符数相同, 在任何设备上渲染出来都一样长
-// (不要换成 "—": 它和 ━ 来自不同字体, 字宽不一定相同)
-const SECTION_DIVIDER = '━━━━━━━━━━━━━━━━━━━━';
-const ACCOUNT_DIVIDER = '─'.repeat(SECTION_DIVIDER.length);
+// 字符数按 Telegram 里目测等长来定 (━ 比 — 窄, 所以个数更多);
+// 两者来自不同字体, 换设备后长短可能有出入
+const SECTION_DIVIDER = '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━';
+const ACCOUNT_DIVIDER = '————————————————————————————';
 
 function formatTgMessage({ failed, results = [], errorMsg = '' }) {
   const beijingTime = new Date().toLocaleString('zh-CN', {
