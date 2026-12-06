@@ -129,8 +129,11 @@ async function tg(text, { photo = null } = {}) {
   }
 }
 
-// TG 消息里账号之间的分隔线
-const ACCOUNT_DIVIDER = '————————————————————————————';
+// TG 消息的分隔线: 标题上下用粗线, 账号之间用细线。
+// 两种线是同一套制表符且字符数相同, 在任何设备上渲染出来都一样长
+// (不要换成 "—": 它和 ━ 来自不同字体, 字宽不一定相同)
+const SECTION_DIVIDER = '━━━━━━━━━━━━━━━━━━━━';
+const ACCOUNT_DIVIDER = '─'.repeat(SECTION_DIVIDER.length);
 
 function formatTgMessage({ failed, results = [], errorMsg = '' }) {
   const beijingTime = new Date().toLocaleString('zh-CN', {
@@ -163,10 +166,10 @@ function formatTgMessage({ failed, results = [], errorMsg = '' }) {
 
   const lines = [
     title,
-    '━━━━━━━━━━━━━━━━━━━━',
+    SECTION_DIVIDER,
     `🕒 <b>执行时间</b>: ${beijingTime} (北京时间)`,
     `📊 <b>任务状态</b>: ${badge}`,
-    '━━━━━━━━━━━━━━━━━━━━',
+    SECTION_DIVIDER,
     '<b>服务详情</b>:',
   ];
 
@@ -183,7 +186,7 @@ function formatTgMessage({ failed, results = [], errorMsg = '' }) {
     lines.push(`• ${icon} ${r.text}`);
   }
 
-  lines.push('━━━━━━━━━━━━━━━━━━━━');
+  lines.push(SECTION_DIVIDER);
   if (failed) {
     lines.push('⚠️ 请及时查看 GitHub Actions 运行日志与失败截图排查。');
   } else if (dryRun) {
