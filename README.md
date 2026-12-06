@@ -37,7 +37,8 @@ Secrets（两套命名二选一，都配则以 `ACL_` 为准）：
 
 | 名 | 用途 |
 |---|---|
-| `ACL_USERNAME` / `ACL_PASSWORD` | 登录账号（也支持 `EMAIL`/`PASSWORD`；`EMAIL_2`/`PASSWORD_2` … 最多 4 个账号） |
+| `ACL_USERNAME` / `ACL_PASSWORD` | 账号 1 登录凭据（也支持 `EMAIL`/`PASSWORD`） |
+| `EMAIL_2` / `PASSWORD_2` … `EMAIL_4` / `PASSWORD_4` | 账号 2–4 的登录凭据，最多 4 个账号。加账号只需新增对应 Secrets；`renew.yml` 已映射 `_2`–`_4`，超过 4 个需同时改 `renew.mjs` 的 `loadAccounts` 与 workflow |
 | `ACL_SERVER_ID` | 可选；留空自动发现全部服务 |
 | `TG_BOT_TOKEN` | Telegram bot token |
 | `TG_CHAT_ID` | Telegram chat id |

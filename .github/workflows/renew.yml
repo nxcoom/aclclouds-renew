@@ -34,6 +34,7 @@ jobs:
             auth-1.json
             auth-2.json
             auth-3.json
+            auth-4.json
           key: acl-session-${{ github.run_id }}
           restore-keys: |
             acl-session-
@@ -63,11 +64,16 @@ jobs:
 
       - name: Renew
         env:
-          # 双账号：沿用 kanezikii 仓库的 Secrets 命名（EMAIL/EMAIL_2）
+          # 最多 4 个账号：Secrets 不会自动变成环境变量，每个都必须在这里显式映射，
+          # 否则脚本读不到（renew.mjs 的 loadAccounts 只认 EMAIL_2..4 / PASSWORD_2..4）
           EMAIL: ${{ secrets.EMAIL }}
           PASSWORD: ${{ secrets.PASSWORD }}
           EMAIL_2: ${{ secrets.EMAIL_2 }}
           PASSWORD_2: ${{ secrets.PASSWORD_2 }}
+          EMAIL_3: ${{ secrets.EMAIL_3 }}
+          PASSWORD_3: ${{ secrets.PASSWORD_3 }}
+          EMAIL_4: ${{ secrets.EMAIL_4 }}
+          PASSWORD_4: ${{ secrets.PASSWORD_4 }}
           # 兼容 bigxbossm 仓库命名（与上面二选一即可，都配则以 ACL_ 为准）
           ACL_USERNAME: ${{ secrets.ACL_USERNAME }}
           ACL_PASSWORD: ${{ secrets.ACL_PASSWORD }}
