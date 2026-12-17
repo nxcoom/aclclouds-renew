@@ -333,18 +333,28 @@ async function dismissCookieConsent(page) {
 }
 
 async function solveLoginCap(page, attempt = 0) {
-  // 2026-11 新版 Cap 组件: 触发器是 shadowRoot 内 .captcha-trigger(role=button),
-  // 点击后自动进行工作量证明求解(约 3-10 秒), 完成后 token 写入 input[name=cap-token]。
-  // 旧版的 div[role=checkbox] 与登录四选一图验证码均已移除。
-  const ok = await page.evaluate(() => {
+  // 2026-12 改版: 登录页的 cap-widget 是隐藏的 (display:none), 不再有可点的 .captcha-trigger。
+  // 页面加载后 Cap JS 自动完成 challenge/redeem, 把 token 写进 input[name=cap-token],
+  // 提交表单时自动带上。这里只等 token 出现; 若页面上仍有 .captcha-trigger 则顺手点一下。
+  const hasToken = () => {
+    const el = document.querySelector('cap-widget');
+    const v = el && el.querySelector('input[name=cap-token]');
+    return !!(v && v.value && v.value.length > 10);
+  };
+  if (await page.evaluate(hasToken)) {
+    log('Cap token 已生成');
+    return;
+  }
+  const clicked = await page.evaluate(() => {
     const el = document.querySelector('cap-widget');
     if (!el) return false;
     const t = el.shadowRoot?.querySelector('.captcha-trigger') || el.querySelector('.captcha-trigger');
     if (t) { t.click(); return true; }
     return false;
   });
-  if (!ok) throw new Error('未找到 cap-widget 触发器');
-  log(`Cap 验证码自动求解中 (第 ${attempt + 1} 次)...`);
+  log(clicked
+    ? `Cap 验证码自动求解中 (第 ${attempt + 1} 次)...`
+    : `等待页面自动生成 Cap token (第 ${attempt + 1} 次)...`);
   await page.waitForFunction(() => {
     const el = document.querySelector('cap-widget');
     const v = el && el.querySelector('input[name=cap-token]');
@@ -367,7 +377,8 @@ async function login(page, acc = null, authPath = null) {
     log('会话失效,重新登录');
     fs.unlinkSync(statePath);
   }
-  await page.waitForSelector('cap-widget', { timeout: 30000 });
+  // cap-widget 是 display:none 的隐藏元素, 必须等 attached 而不是默认的 visible
+  await page.waitForSelector('cap-widget', { state: 'attached', timeout: 30000 });
   await dismissCookieConsent(page);
   await page.fill('#username', user);
   await page.fill('#password', pass);

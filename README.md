@@ -4,7 +4,7 @@ ACLClouds Free Bot 托管自动续期。Free 套餐约 4 天到期，到期前 2
 
 ## 做什么
 
-1. Playwright 打开 `/auth/login`，填账号密码，自动求解 `cap-widget`（无感直通或 PoW，约 3-10s）
+1. Playwright 打开 `/auth/login`，填账号密码，等待页面自动生成 Cap token（隐藏的 `cap-widget`，约 3-5s，无需点击）
 2. 登录进 dashboard，通过 `/api/client/credits/subscriptions`（兼容旧版 `/api/client`）发现服务
 3. 优先访问 `/server/:id` 点 UI 续期按钮；点击后轮询订阅接口，确认 `expires_at` 后移才判成功，否则转入 API 兜底
 4. API 续期 `POST /api/client/hosting/apps/{uuid}/renew`（新端点 404 时回退旧路径 `/api/client/servers/{id}/upgrade/renew`）
@@ -62,7 +62,7 @@ node with-env.cjs
 
 **已完成**
 
-- 账号密码登录，`cap-widget` 自动求解；会话缓存命中则跳过
+- 账号密码登录，等待页面自动生成 Cap token（`cap-widget` 隐藏，token 写入 `input[name=cap-token]`）；会话缓存命中则跳过
 - 订阅接口发现服务；未设 `ACL_SERVER_ID` 时逐台续期
 - UI + API 双路径续期；UI 点击后回读订阅接口校验 `expires_at` 后移，避免静态文本误判成功
 - `422 renew_too_early` 视为未到窗口；`403 captcha_required` 过 Cap 盾后带 token 重试
